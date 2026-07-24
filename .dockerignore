@@ -1,0 +1,45 @@
+# Git files
+.git
+.github
+.gitignore
+
+# Maven build output
+target
+*.jar
+
+# IntelliJ and editor files
+.idea
+*.iml
+.vscode
+.settings
+.classpath
+.project
+
+# Local environment files and secrets
+.env
+.env.*
+!.env.example
+application-local.properties
+application-secret.properties
+src/main/resources/application-local.properties
+src/main/resources/application-secret.properties
+secrets.yml
+secrets.yaml
+credentials.json
+service-account.json
+*.pem
+*.key
+*.p12
+*.jks
+
+# Logs
+*.log
+logs
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+tmp
+temp

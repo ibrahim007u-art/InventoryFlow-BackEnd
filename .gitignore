@@ -38,7 +38,83 @@ build/
 !.env.example
 
 application-local.properties
-application-prod.properties
+
 application-secrets.properties
 
+# =========================================================
+# InventoryFlow local environment and secrets
+# =========================================================
+.env
+.env.*
+!.env.example
 
+application-local.properties
+application-secret.properties
+src/main/resources/application-local.properties
+src/main/resources/application-secret.properties
+
+secrets.yml
+secrets.yaml
+credentials.json
+service-account.json
+*.pem
+*.key
+*.p12
+*.jks
+
+# Build output
+target/
+*.log
+logs/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS files
+.DS_Store
+Thumbs.db
+
+
+
+# =========================================================
+# InventoryFlow local environment and secrets
+# =========================================================
+.env
+.env.*
+!.env.example
+
+application-local.properties
+application-secret.properties
+src/main/resources/application-local.properties
+src/main/resources/application-secret.properties
+
+secrets.yml
+secrets.yaml
+credentials.json
+service-account.json
+*.pem
+*.key
+*.p12
+*.jks
+
+# Build output
+target/
+*.log
+logs/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Operating-system files
+.DS_Store
+Thumbs.db
