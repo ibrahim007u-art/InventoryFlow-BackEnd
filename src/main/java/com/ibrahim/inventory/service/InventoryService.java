@@ -1,191 +1,557 @@
 package com.ibrahim.inventory.service;
 
+import com.ibrahim.inventory.dto.InventoryValueResponse;
 import com.ibrahim.inventory.entity.Inventory;
+import com.ibrahim.inventory.entity.Product;
+import com.ibrahim.inventory.entity.Shop;
+import com.ibrahim.inventory.entity.StockMovement;
+import com.ibrahim.inventory.exception.InsufficientStockException;
+import com.ibrahim.inventory.exception.InvalidRequestException;
 import com.ibrahim.inventory.exception.ResourceNotFoundException;
 import com.ibrahim.inventory.repository.InventoryRepository;
-import org.springframework.stereotype.Service;
-import java.util.List;
-import com.ibrahim.inventory.exception.InsufficientStockException;
-
-import com.ibrahim.inventory.entity.StockMovement;
 import com.ibrahim.inventory.repository.StockMovementRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import com.ibrahim.inventory.dto.InventoryValueResponse;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.stream.Collectors;
 
-import java.time.LocalDateTime;
-
 @Service
+@Transactional(readOnly = true)
 public class InventoryService {
 
-    private final InventoryRepository inventoryRepository;
+    private static final String INVENTORY_NOT_FOUND =
+            "Inventory Not Found";
+
+    private static final String INSUFFICIENT_STOCK =
+            "Insufficient Stock";
+
+    private static final String MOVEMENT_TYPE_IN =
+            "IN";
+
+    private static final String MOVEMENT_TYPE_OUT =
+            "OUT";
+
+    private static final String STOCK_ADDED_NOTE =
+            "Stock Added";
+
+    private static final String STOCK_REDUCED_NOTE =
+            "Stock Reduced";
+
+    private final InventoryRepository
+            inventoryRepository;
 
     private final StockMovementRepository
             stockMovementRepository;
 
+    private final CurrentShopService
+            currentShopService;
+
     public InventoryService(
             InventoryRepository inventoryRepository,
-            StockMovementRepository stockMovementRepository){
-
+            StockMovementRepository stockMovementRepository,
+            CurrentShopService currentShopService
+    ) {
         this.inventoryRepository =
                 inventoryRepository;
 
         this.stockMovementRepository =
                 stockMovementRepository;
+
+        this.currentShopService =
+                currentShopService;
     }
 
-    public List<Inventory> getAllInventory(){
+    /**
+     * Returns Inventory rows belonging only to the
+     * authenticated user's authoritative Shop.
+     */
+    public List<Inventory> getAllInventory() {
 
-        return inventoryRepository.findAll();
+        Long currentShopId =
+                currentShopService
+                        .requireCurrentShopId();
+
+        List<Inventory> inventories =
+                inventoryRepository
+                        .findAllByShop_IdOrderByProduct_NameAsc(
+                                currentShopId
+                        );
+
+        validateInventoryRelationships(
+                inventories,
+                currentShopId
+        );
+
+        return inventories;
     }
 
+    /**
+     * Adds stock only to an Inventory row belonging to
+     * the authenticated user's Shop.
+     *
+     * The Inventory update and Stock Movement creation
+     * occur inside one transaction.
+     */
+    @Transactional
     public Inventory addStock(
             Long inventoryId,
-            Integer quantity){
+            Integer quantity
+    ) {
+        validatePositiveId(
+                inventoryId
+        );
+
+        validatePositiveQuantity(
+                quantity
+        );
+
+        Long currentShopId =
+                currentShopService
+                        .requireCurrentShopId();
 
         Inventory inventory =
-                inventoryRepository
-                        .findById(inventoryId)
-                        .orElseThrow(
-                                () -> new ResourceNotFoundException(
-                                        "Inventory Not Found"));
+                requireLockedInventory(
+                        inventoryId,
+                        currentShopId
+                );
+
+        validateInventoryRelationship(
+                inventory,
+                currentShopId
+        );
+
+        int updatedQuantity =
+                calculateIncreasedQuantity(
+                        inventory.getQuantity(),
+                        quantity
+                );
+
+        LocalDateTime now =
+                LocalDateTime.now();
 
         inventory.setQuantity(
-                inventory.getQuantity()
-                        + quantity);
+                updatedQuantity
+        );
+
+        inventory.setUpdatedAt(
+                now
+        );
 
         Inventory updatedInventory =
-                inventoryRepository
-                        .save(inventory);
+                inventoryRepository.save(
+                        inventory
+                );
 
-        StockMovement movement =
-                new StockMovement();
-
-        movement.setProduct(
-                inventory.getProduct());
-
-        movement.setType("IN");
-
-        movement.setQuantity(
-                quantity);
-
-        movement.setNote(
-                "Stock Added");
-
-        movement.setMovementDate(
-                LocalDateTime.now());
-
-        movement.setCreatedAt(
-                LocalDateTime.now());
-
-        stockMovementRepository
-                .save(movement);
+        createStockMovement(
+                inventory,
+                MOVEMENT_TYPE_IN,
+                quantity,
+                STOCK_ADDED_NOTE,
+                now
+        );
 
         return updatedInventory;
     }
 
+    /**
+     * Reduces stock only from an Inventory row belonging
+     * to the authenticated user's Shop.
+     *
+     * A failed insufficient-stock check creates neither an
+     * Inventory update nor a Stock Movement.
+     */
+    @Transactional
     public Inventory reduceStock(
             Long inventoryId,
-            Integer quantity){
+            Integer quantity
+    ) {
+        validatePositiveId(
+                inventoryId
+        );
+
+        validatePositiveQuantity(
+                quantity
+        );
+
+        Long currentShopId =
+                currentShopService
+                        .requireCurrentShopId();
 
         Inventory inventory =
-                inventoryRepository
-                        .findById(inventoryId)
-                        .orElseThrow(
-                                () -> new ResourceNotFoundException(
-                                        "Inventory Not Found"));
+                requireLockedInventory(
+                        inventoryId,
+                        currentShopId
+                );
 
-        if(inventory.getQuantity() < quantity){
+        validateInventoryRelationship(
+                inventory,
+                currentShopId
+        );
 
+        Integer currentQuantity =
+                inventory.getQuantity();
+
+        if (currentQuantity < quantity) {
             throw new InsufficientStockException(
-                    "Insufficient Stock");
+                    INSUFFICIENT_STOCK
+            );
         }
 
+        LocalDateTime now =
+                LocalDateTime.now();
+
         inventory.setQuantity(
-                inventory.getQuantity()
-                        - quantity);
+                currentQuantity - quantity
+        );
+
+        inventory.setUpdatedAt(
+                now
+        );
 
         Inventory updatedInventory =
-                inventoryRepository
-                        .save(inventory);
+                inventoryRepository.save(
+                        inventory
+                );
 
-        StockMovement movement =
-                new StockMovement();
-
-        movement.setProduct(
-                inventory.getProduct());
-
-        movement.setType("OUT");
-
-        movement.setQuantity(
-                quantity);
-
-        movement.setNote(
-                "Stock Reduced");
-
-        movement.setMovementDate(
-                LocalDateTime.now());
-
-        movement.setCreatedAt(
-                LocalDateTime.now());
-
-        stockMovementRepository
-                .save(movement);
+        createStockMovement(
+                inventory,
+                MOVEMENT_TYPE_OUT,
+                quantity,
+                STOCK_REDUCED_NOTE,
+                now
+        );
 
         return updatedInventory;
     }
-    public List<Inventory>
-    getLowStockProducts(){
 
-        return inventoryRepository
-                .findLowStockProducts();
+    /**
+     * Returns low-stock records belonging only to the
+     * authenticated Shop.
+     */
+    public List<Inventory> getLowStockProducts() {
+
+        Long currentShopId =
+                currentShopService
+                        .requireCurrentShopId();
+
+        List<Inventory> inventories =
+                inventoryRepository
+                        .findLowStockProductsByShopId(
+                                currentShopId
+                        );
+
+        validateInventoryRelationships(
+                inventories,
+                currentShopId
+        );
+
+        return inventories;
     }
 
-    public List<Inventory> getOutOfStockProducts(){
+    /**
+     * Returns out-of-stock records belonging only to the
+     * authenticated Shop.
+     */
+    public List<Inventory> getOutOfStockProducts() {
 
-        return inventoryRepository
-                .findByQuantity(0);
+        Long currentShopId =
+                currentShopService
+                        .requireCurrentShopId();
+
+        List<Inventory> inventories =
+                inventoryRepository
+                        .findAllByShop_IdAndQuantityOrderByProduct_NameAsc(
+                                currentShopId,
+                                0
+                        );
+
+        validateInventoryRelationships(
+                inventories,
+                currentShopId
+        );
+
+        return inventories;
     }
 
+    /**
+     * Calculates Inventory value only from the
+     * authenticated Shop's Inventory rows.
+     *
+     * Formula:
+     * product.price × inventory.quantity
+     */
     public List<InventoryValueResponse>
-    getInventoryValueReport(){
+    getInventoryValueReport() {
 
-        return inventoryRepository
-                .findAll()
+        Long currentShopId =
+                currentShopService
+                        .requireCurrentShopId();
+
+        List<Inventory> inventories =
+                inventoryRepository
+                        .findAllByShop_IdOrderByProduct_NameAsc(
+                                currentShopId
+                        );
+
+        validateInventoryRelationships(
+                inventories,
+                currentShopId
+        );
+
+        return inventories
                 .stream()
-                .map(inventory -> {
+                .map(
+                        this::toInventoryValueResponse
+                )
+                .collect(
+                        Collectors.toList()
+                );
+    }
 
-                    InventoryValueResponse response =
-                            new InventoryValueResponse();
+    /**
+     * Loads an authenticated-Shop Inventory row using a
+     * database write lock.
+     */
+    private Inventory requireLockedInventory(
+            Long inventoryId,
+            Long shopId
+    ) {
+        return inventoryRepository
+                .findForUpdateByIdAndShopId(
+                        inventoryId,
+                        shopId
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                INVENTORY_NOT_FOUND
+                        )
+                );
+    }
 
-                    response.setProductName(
-                            inventory
-                                    .getProduct()
-                                    .getName());
+    /**
+     * Creates an audit Stock Movement using the same Shop
+     * and Product as the locked Inventory row.
+     *
+     * saveAndFlush also flushes the pending Inventory
+     * update. Any failure rolls back both changes.
+     */
+    private void createStockMovement(
+            Inventory inventory,
+            String movementType,
+            Integer quantity,
+            String note,
+            LocalDateTime movementTime
+    ) {
+        StockMovement movement =
+                new StockMovement();
 
-                    response.setQuantity(
-                            inventory.getQuantity());
+        movement.setShop(
+                inventory.getShop()
+        );
 
-                    response.setPrice(
-                            inventory
-                                    .getProduct()
-                                    .getPrice());
+        movement.setProduct(
+                inventory.getProduct()
+        );
 
-                    BigDecimal totalValue =
-                            inventory.getProduct()
-                                    .getPrice()
-                                    .multiply(
-                                            BigDecimal.valueOf(
-                                                    inventory.getQuantity()));
+        movement.setType(
+                movementType
+        );
 
-                    response.setTotalValue(
-                            totalValue);
+        movement.setQuantity(
+                quantity
+        );
 
-                    return response;
+        movement.setNote(
+                note
+        );
 
-                })
-                .collect(Collectors.toList());
+        movement.setMovementDate(
+                movementTime
+        );
 
+        movement.setCreatedAt(
+                movementTime
+        );
+
+        stockMovementRepository
+                .saveAndFlush(
+                        movement
+                );
+    }
+
+    private InventoryValueResponse
+    toInventoryValueResponse(
+            Inventory inventory
+    ) {
+        Product product =
+                inventory.getProduct();
+
+        BigDecimal price =
+                product.getPrice();
+
+        Integer quantity =
+                inventory.getQuantity();
+
+        BigDecimal totalValue =
+                price.multiply(
+                        BigDecimal.valueOf(
+                                quantity
+                        )
+                );
+
+        InventoryValueResponse response =
+                new InventoryValueResponse();
+
+        response.setProductName(
+                product.getName()
+        );
+
+        response.setQuantity(
+                quantity
+        );
+
+        response.setPrice(
+                price
+        );
+
+        response.setTotalValue(
+                totalValue
+        );
+
+        return response;
+    }
+
+    /**
+     * Verifies that both the Inventory row and its Product
+     * belong to the authenticated Shop.
+     *
+     * This is defence-in-depth against malformed historic
+     * or manually edited database relationships.
+     */
+    private void validateInventoryRelationship(
+            Inventory inventory,
+            Long expectedShopId
+    ) {
+        if (inventory == null) {
+            throw new IllegalStateException(
+                    "Inventory relationship data is missing"
+            );
+        }
+
+        Shop inventoryShop =
+                inventory.getShop();
+
+        Product product =
+                inventory.getProduct();
+
+        if (inventoryShop == null
+                || inventoryShop.getId() == null
+                || !expectedShopId.equals(
+                inventoryShop.getId()
+        )) {
+            throw new IllegalStateException(
+                    "Inventory Shop relationship is inconsistent"
+            );
+        }
+
+        if (product == null
+                || product.getId() == null
+                || product.getShop() == null
+                || product.getShop().getId() == null
+                || !expectedShopId.equals(
+                product.getShop().getId()
+        )) {
+            throw new IllegalStateException(
+                    "Inventory Product ownership is inconsistent"
+            );
+        }
+
+        if (inventory.getQuantity() == null
+                || inventory.getQuantity() < 0) {
+            throw new IllegalStateException(
+                    "Inventory quantity is inconsistent"
+            );
+        }
+
+        if (product.getPrice() == null) {
+            throw new IllegalStateException(
+                    "Inventory Product price is missing"
+            );
+        }
+    }
+
+    private void validateInventoryRelationships(
+            List<Inventory> inventories,
+            Long expectedShopId
+    ) {
+        for (Inventory inventory : inventories) {
+            validateInventoryRelationship(
+                    inventory,
+                    expectedShopId
+            );
+        }
+    }
+
+    /**
+     * Prevents Java Integer overflow during stock addition.
+     */
+    private int calculateIncreasedQuantity(
+            Integer currentQuantity,
+            Integer addedQuantity
+    ) {
+        if (currentQuantity == null
+                || currentQuantity < 0) {
+            throw new IllegalStateException(
+                    "Inventory quantity is inconsistent"
+            );
+        }
+
+        long calculatedQuantity =
+                (long) currentQuantity
+                        + addedQuantity;
+
+        if (calculatedQuantity
+                > Integer.MAX_VALUE) {
+            throw new InvalidRequestException(
+                    "Resulting stock quantity exceeds the supported limit"
+            );
+        }
+
+        return (int) calculatedQuantity;
+    }
+
+    private void validatePositiveId(
+            Long inventoryId
+    ) {
+        if (inventoryId == null) {
+            throw new InvalidRequestException(
+                    "Inventory ID is required"
+            );
+        }
+
+        if (inventoryId <= 0) {
+            throw new InvalidRequestException(
+                    "Inventory ID must be greater than zero"
+            );
+        }
+    }
+
+    private void validatePositiveQuantity(
+            Integer quantity
+    ) {
+        if (quantity == null) {
+            throw new InvalidRequestException(
+                    "Stock quantity is required"
+            );
+        }
+
+        if (quantity <= 0) {
+            throw new InvalidRequestException(
+                    "Stock quantity must be greater than zero"
+            );
+        }
     }
 }

@@ -128,7 +128,51 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
     }
 
+    @ExceptionHandler(ResourceConflictException.class)
+    public ResponseEntity<ApiErrorResponse>
+    handleResourceConflictException(
+            ResourceConflictException exception,
+            HttpServletRequest request
+    ) {
+        HttpStatus status =
+                HttpStatus.CONFLICT;
 
+        ApiErrorResponse response =
+                buildErrorResponse(
+                        status,
+                        status.getReasonPhrase(),
+                        exception.getMessage(),
+                        request
+                );
+
+        return new ResponseEntity<>(
+                response,
+                status
+        );
+    }
+
+    @ExceptionHandler(InvalidRequestException.class)
+    public ResponseEntity<ApiErrorResponse>
+    handleInvalidRequestException(
+            InvalidRequestException exception,
+            HttpServletRequest request
+    ) {
+        HttpStatus status =
+                HttpStatus.BAD_REQUEST;
+
+        ApiErrorResponse response =
+                buildErrorResponse(
+                        status,
+                        status.getReasonPhrase(),
+                        exception.getMessage(),
+                        request
+                );
+
+        return new ResponseEntity<>(
+                response,
+                status
+        );
+    }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> handleDataIntegrityViolation(
@@ -249,6 +293,30 @@ public class GlobalExceptionHandler {
                 status
         );
     }
+
+    @ExceptionHandler(TenantAccessException.class)
+    public ResponseEntity<ApiErrorResponse>
+    handleTenantAccessException(
+            TenantAccessException exception,
+            HttpServletRequest request
+    ) {
+        HttpStatus status =
+                exception.getStatus();
+
+        ApiErrorResponse response =
+                buildErrorResponse(
+                        status,
+                        status.getReasonPhrase(),
+                        exception.getMessage(),
+                        request
+                );
+
+        return new ResponseEntity<>(
+                response,
+                status
+        );
+    }
+
 
     @ExceptionHandler(ShopLifecycleException.class)
     public ResponseEntity<ApiErrorResponse>

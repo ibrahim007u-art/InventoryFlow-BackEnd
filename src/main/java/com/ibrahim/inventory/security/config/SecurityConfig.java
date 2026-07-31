@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ibrahim.inventory.exception.ApiErrorResponse;
+import com.ibrahim.inventory.security.demo.DemoReadOnlyFilter;
 import com.ibrahim.inventory.security.jwt.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,9 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter
             jwtAuthenticationFilter;
+
+    private final DemoReadOnlyFilter
+            demoReadOnlyFilter;
     @Value("${app.cors.allowed-origins}")
     private String allowedOrigins;
 
@@ -177,6 +181,18 @@ public class SecurityConfig {
                                 "/**"
                         )
                         .permitAll()
+
+                                /*
+                                 * Public read-only demo-session API.
+                                 *
+                                 * This endpoint issues only a 45-minute access JWT.
+                                 * It does not issue a refresh token or cookie.
+                                 */
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/public/demo/session"
+                                )
+                                .permitAll()
 
                         /*
                          * Public authentication APIs.
@@ -424,6 +440,22 @@ public class SecurityConfig {
                                 "STAFF"
                         )
 
+                                /*
+                                 * Authoritative current-Shop verification endpoint.
+                                 *
+                                 * Only tenant roles have a Shop context.
+                                 * PLATFORM_ADMIN is intentionally excluded.
+                                 */
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/users/current-shop"
+                                )
+                                .hasAnyRole(
+                                        "OWNER",
+                                        "ADMIN",
+                                        "STAFF"
+                                )
+
                         /*
                          * Every authenticated role may
                          * change its own password.
@@ -640,6 +672,11 @@ public class SecurityConfig {
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
+                )
+
+                .addFilterAfter(
+                        demoReadOnlyFilter,
+                        JwtAuthenticationFilter.class
                 );
 
         return http.build();

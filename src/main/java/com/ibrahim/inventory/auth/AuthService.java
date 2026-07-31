@@ -25,6 +25,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.ibrahim.inventory.security.demo.DemoAccountPolicy;
+import java.util.Locale;
+
 
 
 import java.time.LocalDateTime;
@@ -38,6 +41,7 @@ public class AuthService {
     private final AuthenticationPolicyService authenticationPolicyService;
     private final LoginAttemptService loginAttemptService;
     private final RefreshTokenService refreshTokenService;
+
 
     public AuthService(
             AppUserRepository appUserRepository,
@@ -67,7 +71,9 @@ public class AuthService {
         String normalizedEmail =
                 request.getEmail()
                         .trim()
-                        .toLowerCase();
+                        .toLowerCase(
+                                Locale.ROOT
+                        );
 
         AppUser user = appUserRepository
                 .findWithShopByEmail(
@@ -83,6 +89,10 @@ public class AuthService {
 
         authenticationPolicyService
                 .validateUserAndShop(user);
+
+        rejectDemoAccountForStandardAuthentication(
+                user
+        );
 
         clearExpiredTemporaryLockIfNecessary(
                 user,
@@ -161,6 +171,10 @@ public class AuthService {
         AppUser user =
                 rotatedRefreshToken.user();
 
+        rejectDemoAccountForStandardAuthentication(
+                user
+        );
+
         /*
          * RefreshTokenService already validates the current
          * user and Shop lifecycle before returning.
@@ -213,6 +227,10 @@ public class AuthService {
                 .validateUserAndShop(
                         authenticatedUser
                 );
+
+        rejectDemoAccountForStandardAuthentication(
+                authenticatedUser
+        );
 
         /*
          * Stop all refresh sessions from producing
@@ -278,6 +296,25 @@ public class AuthService {
         }
     }
 
+    /**
+     * Demo accounts never participate in normal password,
+     * refresh-token or logout-all authentication workflows.
+     *
+     * The generic credential error prevents account
+     * enumeration through the standard login endpoint.
+     */
+    private void
+    rejectDemoAccountForStandardAuthentication(
+            AppUser user
+    ) {
+        if (DemoAccountPolicy
+                .isDemoAccount(user)) {
+
+            throw authenticationPolicyService
+                    .invalidCredentials();
+        }
+    }
+
     private AppUser getAuthenticatedUser() {
         Authentication authentication =
                 SecurityContextHolder
@@ -296,7 +333,9 @@ public class AuthService {
         String authenticatedEmail =
                 authentication.getName()
                         .trim()
-                        .toLowerCase();
+                        .toLowerCase(
+                                Locale.ROOT
+                        );
 
         return appUserRepository
                 .findWithShopByEmail(

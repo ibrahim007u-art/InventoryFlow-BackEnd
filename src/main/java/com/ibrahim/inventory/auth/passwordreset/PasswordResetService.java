@@ -20,6 +20,9 @@ import java.util.HexFormat;
 import java.util.Optional;
 import com.ibrahim.inventory.email.EmailService;
 
+import com.ibrahim.inventory.security.demo.DemoAccountPolicy;
+import java.util.Locale;
+
 @Service
 public class PasswordResetService {
 
@@ -44,7 +47,9 @@ public class PasswordResetService {
     @Transactional
     public ForgotPasswordResponse forgotPassword(ForgotPasswordRequest request) {
 
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        String normalizedEmail = request.getEmail().trim().toLowerCase(
+                Locale.ROOT
+        );
 
         Optional<AppUser> optionalUser = appUserRepository.findByEmail(normalizedEmail);
 
@@ -57,6 +62,20 @@ public class PasswordResetService {
         }
 
         AppUser user = optionalUser.get();
+
+        /*
+         * Preserve the same non-enumerating public response,
+         * but never create or email a reset token for permanent
+         * public-demo accounts.
+         */
+        if (DemoAccountPolicy
+                .isDemoAccount(user)) {
+
+            return new ForgotPasswordResponse(
+                    message,
+                    null
+            );
+        }
 
         // Remove old reset tokens for this user
         passwordResetTokenRepository.deleteByUser(user);
@@ -104,6 +123,18 @@ public class PasswordResetService {
         }
 
         AppUser user = resetToken.getUser();
+
+        /*
+         * Defence in depth for any historical reset token that
+         * may already reference a demo account.
+         */
+        if (DemoAccountPolicy
+                .isDemoAccount(user)) {
+
+            throw new PasswordResetException(
+                    "Invalid or expired reset token"
+            );
+        }
 
         boolean sameAsOldPassword = passwordEncoder.matches(
                 request.getNewPassword(),

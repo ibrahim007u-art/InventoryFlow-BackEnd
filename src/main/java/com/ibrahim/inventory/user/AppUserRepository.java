@@ -45,6 +45,49 @@ public interface AppUserRepository
     );
 
     /**
+     * Loads approved permanent public-demo accounts for
+     * one authoritative demo Shop and requested role.
+     *
+     * Security conditions:
+     * - the user belongs to the supplied Shop
+     * - the Shop is marked as a demo Shop
+     * - the user is marked as a demo account
+     * - the user's role matches the requested role
+     *
+     * A List is returned deliberately so the service can
+     * reject duplicate demo-account configuration instead
+     * of silently selecting one account.
+     */
+    @EntityGraph(attributePaths = "shop")
+    @Query("""
+            SELECT user
+            FROM AppUser user
+            WHERE user.shop.id = :shopId
+              AND user.shop.demo = true
+              AND user.demo = true
+              AND user.role = :role
+            ORDER BY user.id ASC
+            """)
+    List<AppUser> findApprovedDemoAccounts(
+            @Param("shopId")
+            Long shopId,
+
+            @Param("role")
+            Role role
+    );
+
+    /**
+     * Checks whether one demo account already exists for
+     * a Shop-role combination.
+     *
+     * Used by the later idempotent demo-data bootstrap.
+     */
+    boolean existsByShop_IdAndRoleAndDemoTrue(
+            Long shopId,
+            Role role
+    );
+
+    /**
      * Loads every user assigned to one Shop.
      *
      * Used for Shop suspension, Shop closure,
@@ -149,16 +192,16 @@ public interface AppUserRepository
      */
     @EntityGraph(attributePaths = "shop")
     @Query("""
-        SELECT user
-        FROM AppUser user
-        WHERE user.shop.id = :shopId
-          AND user.role = :staffRole
-          AND (
-                :statusFilter IS NULL
-                OR user.status = :statusFilter
-              )
-        ORDER BY user.createdAt DESC, user.id DESC
-        """)
+            SELECT user
+            FROM AppUser user
+            WHERE user.shop.id = :shopId
+              AND user.role = :staffRole
+              AND (
+                    :statusFilter IS NULL
+                    OR user.status = :statusFilter
+                  )
+            ORDER BY user.createdAt DESC, user.id DESC
+            """)
     List<AppUser> findAdminManageableStaffMembers(
             @Param("shopId")
             Long shopId,
@@ -180,12 +223,12 @@ public interface AppUserRepository
      */
     @EntityGraph(attributePaths = "shop")
     @Query("""
-        SELECT user
-        FROM AppUser user
-        WHERE user.id = :userId
-          AND user.shop.id = :shopId
-          AND user.role = :staffRole
-        """)
+            SELECT user
+            FROM AppUser user
+            WHERE user.id = :userId
+              AND user.shop.id = :shopId
+              AND user.role = :staffRole
+            """)
     Optional<AppUser> findAdminManageableStaffMemberById(
             @Param("userId")
             Long userId,

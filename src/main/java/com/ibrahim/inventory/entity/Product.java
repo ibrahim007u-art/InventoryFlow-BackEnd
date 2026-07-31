@@ -1,6 +1,6 @@
 package com.ibrahim.inventory.entity;
 
-
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -10,32 +10,66 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name="product")
+@Table(
+        name = "product",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_product_shop_sku",
+                        columnNames = {
+                                "shop_id",
+                                "sku"
+                        }
+                )
+        }
+)
 @Getter
 @Setter
 public class Product {
 
     @Id
-    @GeneratedValue(strategy=GenerationType.IDENTITY)
+    @GeneratedValue(
+            strategy = GenerationType.IDENTITY
+    )
     private Long id;
 
-    @Column(nullable=false, unique=true)
+    @ManyToOne(
+            fetch = FetchType.LAZY,
+            optional = false
+    )
+    @JoinColumn(
+            name = "shop_id",
+            nullable = false,
+            foreignKey = @ForeignKey(
+                    name = "fk_product_shop"
+            )
+    )
+    @JsonIgnore
+    private Shop shop;
+
+    @Column(nullable = false)
     private String name;
 
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(nullable=false, unique=true)
+    @Column(nullable = false)
     private String sku;
 
-    @Column(nullable=false, precision = 10, scale = 2)
+    @Column(
+            nullable = false,
+            precision = 10,
+            scale = 2
+    )
     private BigDecimal price;
 
-    @Column(nullable=false)
+    @Column(nullable = false)
     private Integer minimumStock;
 
     @ManyToOne
-    @JoinColumn(name="category_id")
+    @JoinColumn(
+            name = "category_id",
+            nullable = false
+    )
     @JsonIgnoreProperties({
             "createdAt",
             "updatedAt",
@@ -44,7 +78,10 @@ public class Product {
     private Category category;
 
     @ManyToOne
-    @JoinColumn(name="supplier_id")
+    @JoinColumn(
+            name = "supplier_id",
+            nullable = false
+    )
     @JsonIgnoreProperties({
             "createdAt",
             "updatedAt",
@@ -54,10 +91,9 @@ public class Product {
     })
     private Supplier supplier;
 
-
-    @Column(name="created_at")
+    @Column(name = "created_at")
     private LocalDateTime createdAt;
 
-    @Column(name="updated_at")
+    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 }

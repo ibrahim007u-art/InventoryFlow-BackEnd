@@ -15,6 +15,8 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 
+import com.ibrahim.inventory.security.demo.DemoAccountPolicy;
+
 @Service
 public class RefreshTokenService {
 
@@ -49,6 +51,10 @@ public class RefreshTokenService {
             String userAgent,
             String ipAddress
     ) {
+        validateRefreshableUser(
+                user
+        );
+
         authenticationPolicyService
                 .validateUserAndShop(user);
 
@@ -115,6 +121,10 @@ public class RefreshTokenService {
 
         AppUser user =
                 currentSession.getUser();
+
+        validateRefreshableUser(
+                user
+        );
 
         authenticationPolicyService
                 .validateUserAndShop(user);
@@ -286,9 +296,16 @@ public class RefreshTokenService {
                 currentTime
         );
 
+        AppUser user =
+                session.getUser();
+
+        validateRefreshableUser(
+                user
+        );
+
         authenticationPolicyService
                 .validateUserAndShop(
-                        session.getUser()
+                        user
                 );
 
         return session;
@@ -296,6 +313,24 @@ public class RefreshTokenService {
 
     public long getRefreshTokenExpirationMilliseconds() {
         return refreshTokenExpirationMilliseconds;
+    }
+
+    /**
+     * Permanent public-demo accounts are access-token-only.
+     *
+     * This also blocks rotation of any historical refresh
+     * session that might exist because of earlier development
+     * data or configuration.
+     */
+    private void validateRefreshableUser(
+            AppUser user
+    ) {
+        if (user == null
+                || DemoAccountPolicy
+                .isDemoAccount(user)) {
+
+            throw invalidRefreshToken();
+        }
     }
 
     private RefreshSession getSessionFromRawToken(

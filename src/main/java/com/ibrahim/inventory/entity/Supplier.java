@@ -1,5 +1,6 @@
 package com.ibrahim.inventory.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -16,7 +17,21 @@ public class Supplier {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @ManyToOne(
+            fetch = FetchType.LAZY,
+            optional = false
+    )
+    @JoinColumn(
+            name = "shop_id",
+            nullable = false,
+            foreignKey = @ForeignKey(
+                    name = "fk_supplier_shop"
+            )
+    )
+    @JsonIgnore
+    private Shop shop;
+
+    @Column(nullable = false)
     private String name;
 
     private String email;

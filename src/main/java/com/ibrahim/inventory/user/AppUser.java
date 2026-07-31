@@ -30,34 +30,71 @@ import java.time.LocalDateTime;
 public class AppUser {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(
+            strategy = GenerationType.IDENTITY
+    )
     private Long id;
 
-    @Column(nullable = false, length = 100)
+    @Column(
+            nullable = false,
+            length = 100
+    )
     private String name;
 
-    @Column(nullable = false, unique = true, length = 150)
+    @Column(
+            nullable = false,
+            unique = true,
+            length = 150
+    )
     private String email;
 
-    @Column(nullable = false, length = 255)
+    @Column(
+            nullable = false,
+            length = 255
+    )
     private String password;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
+    @Column(
+            nullable = false,
+            length = 30
+    )
     private Role role;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 30)
+    @Column(
+            name = "status",
+            nullable = false,
+            length = 30
+    )
     private UserStatus status;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "shop_id")
     private Shop shop;
 
-    @Column(name = "token_version", nullable = false)
+    /*
+     * Authoritative marker for permanent public-demo
+     * accounts.
+     *
+     * Normal customer and platform accounts remain false.
+     */
+    @Column(
+            name = "is_demo",
+            nullable = false
+    )
+    private boolean demo;
+
+    @Column(
+            name = "token_version",
+            nullable = false
+    )
     private Integer tokenVersion = 0;
 
-    @Column(name = "failed_login_attempts", nullable = false)
+    @Column(
+            name = "failed_login_attempts",
+            nullable = false
+    )
     private Integer failedLoginAttempts = 0;
 
     @Column(name = "locked_until")
